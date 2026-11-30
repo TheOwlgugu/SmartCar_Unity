@@ -14,7 +14,7 @@ public static class MapMetaJson
 
     public static string MetaDir
     {
-        get { return Path.Combine(MapJson.MapsDir, "META"); }
+        get { return MapPath.MetaRoot; }
     }
 
     public static string FileFor(string mapName)
@@ -24,7 +24,7 @@ public static class MapMetaJson
 
     private static string TempDir
     {
-        get { return Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Temp")); }
+        get { return MapPath.TempDir; }
     }
 
     /// <summary>读不到就返回 null，由调用方决定用默认值还是报错。</summary>
@@ -50,7 +50,7 @@ public static class MapMetaJson
         if (meta != null) return meta;
 
         meta = new MapMetaData();
-        meta.Normalize(width, height);   // 起点 (0,0)、终点 (W-1,H-1)
+        meta.Normalize(width, height);   // 起点 (-1,-1)、终点 (W,H) 的占位值
         return meta;
     }
 
@@ -88,8 +88,7 @@ public static class MapMetaJson
             Directory.CreateDirectory(TempDir);
             File.WriteAllText(tmp, Write(meta), Utf8NoBom);
 
-            if (File.Exists(path)) File.Delete(path);
-            File.Move(tmp, path);
+            MapPath.MoveReplace(tmp, path);
             return true;
         }
         catch (Exception e)

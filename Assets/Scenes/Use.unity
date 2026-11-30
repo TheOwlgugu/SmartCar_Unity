@@ -1115,6 +1115,8 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 547283347}
+  - component: {fileID: 547283348}
+  - component: {fileID: 547283349}
   m_Layer: 5
   m_Name: Content
   m_TagString: Untagged
@@ -1138,9 +1140,49 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 0, y: 300}
+  m_AnchoredPosition: {x: 0, y: 0.0005563923}
+  m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0, y: 1}
+--- !u!114 &547283348
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 547283346}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 59f8146938fff824cb5fd77236b75775, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  m_Padding:
+    m_Left: 0
+    m_Right: 0
+    m_Top: 0
+    m_Bottom: 0
+  m_ChildAlignment: 0
+  m_Spacing: 30
+  m_ChildForceExpandWidth: 1
+  m_ChildForceExpandHeight: 1
+  m_ChildControlWidth: 0
+  m_ChildControlHeight: 0
+  m_ChildScaleWidth: 0
+  m_ChildScaleHeight: 0
+  m_ReverseArrangement: 0
+--- !u!114 &547283349
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 547283346}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3245ec927659c4140ac4f8d17403cc18, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  m_HorizontalFit: 0
+  m_VerticalFit: 2
 --- !u!1 &606826382
 GameObject:
   m_ObjectHideFlags: 0
@@ -2733,13 +2775,13 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1107718437}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.7071068, y: 0, z: 0, w: 0.7071068}
+  m_LocalRotation: {x: 0.70710677, y: 0, z: 0, w: 0.70710677}
   m_LocalPosition: {x: 0, y: 3, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 90, y: 0, z: 0}
+  m_LocalEulerAnglesHint: {x: 90, y: -90, z: -90}
 --- !u!1 &1148202331
 GameObject:
   m_ObjectHideFlags: 0
@@ -2752,6 +2794,9 @@ GameObject:
   - component: {fileID: 1148202336}
   - component: {fileID: 1148202335}
   - component: {fileID: 1148202334}
+  - component: {fileID: 1148202337}
+  - component: {fileID: 1148202338}
+  - component: {fileID: 1148202339}
   m_Layer: 0
   m_Name: CTRL
   m_TagString: Untagged
@@ -2827,14 +2872,81 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   useMap: {fileID: 1148202334}
+  activeMode: {fileID: 1148202337}
   quitButton: {fileID: 1045695727}
   saveButton: {fileID: 1801930596}
   startButton: {fileID: 1227177271}
   goalButton: {fileID: 726039325}
+  activeEnterButton: {fileID: 192190703}
+  activeExitButton: {fileID: 713634600}
   startButtonGraphic: {fileID: 0}
   goalButtonGraphic: {fileID: 0}
   activeColor: {r: 0.25, g: 0.9, b: 0.35, a: 1}
   idleColor: {r: 1, g: 1, b: 1, a: 1}
+--- !u!114 &1148202337
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1148202331}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 507820c60220dc644bdb42e242fb7082, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  useMap: {fileID: 1148202334}
+  dataCenter: {fileID: 1148202338}
+  activeRoot: {fileID: 1556120380}
+  stateText: {fileID: 1216549437}
+  sendButton: {fileID: 285615889}
+  startButton: {fileID: 995350027}
+  stopButton: {fileID: 961031332}
+  endButton: {fileID: 1104646961}
+  connectButton: {fileID: 1785647169}
+  connectList: {fileID: 1148202339}
+  noConColor: {r: 1, g: 0.25, b: 0.25, a: 1}
+  readyColor: {r: 1, g: 1, b: 1, a: 1}
+  sendingColor: {r: 1, g: 0.85, b: 0.2, a: 1}
+  okColor: {r: 0.3, g: 1, b: 0.4, a: 1}
+  errColor: {r: 1, g: 0.25, b: 0.25, a: 1}
+  runningColor: {r: 0.3, g: 1, b: 0.6, a: 1}
+  pausedColor: {r: 1, g: 0.6, b: 0.1, a: 1}
+  transientSeconds: 0.5
+--- !u!114 &1148202338
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1148202331}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 297f3a7a076e5e2468d36d26663f6e58, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  claimTimeout: 5
+  maxClaimsPerBatch: 8
+  verboseLog: 1
+--- !u!114 &1148202339
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1148202331}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bb3c5d1d947332e4aa356a038091fa80, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  panel: {fileID: 1603752404}
+  content: {fileID: 547283347}
+  itemPrefab: {fileID: 754709698993383263, guid: e9422a603acfb4340af39ce3fa9e2753, type: 3}
+  emptyHint: {fileID: 0}
+  fallbackText: {fileID: 0}
+  showDetails: 1
+  refreshInterval: 0.3
 --- !u!1 &1189110553
 GameObject:
   m_ObjectHideFlags: 0
@@ -3493,7 +3605,7 @@ RectTransform:
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
   m_AnchoredPosition: {x: 764, y: -479}
-  m_SizeDelta: {x: 317.1173, y: 691.8687}
+  m_SizeDelta: {x: 320, y: 700}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1603752406
 MonoBehaviour:

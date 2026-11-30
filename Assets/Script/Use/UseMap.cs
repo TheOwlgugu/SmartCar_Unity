@@ -43,10 +43,13 @@ public class UseMap : MonoBehaviour
     [Tooltip("只在点 Save 时写盘；这里仅用于 Console 提示")]
     [SerializeField] private bool warnOnExitWithUnsavedChanges = true;
 
-    private MapFileData map;
-    private MapMetaData meta;
+    private MapSession session;
     private MapGridView grid;
     private string mapName;
+
+    // 这两个属性只是 session 的转发，原有调用点不用改
+    private MapFileData map { get { return session != null ? session.Map : null; } }
+    private MapMetaData meta { get { return session != null ? session.Meta : null; } }
 
     private UseMode mode = UseMode.None;
     private GameObject guide;
@@ -55,8 +58,7 @@ public class UseMap : MonoBehaviour
     private readonly List<GameObject> obstacleMarkers = new List<GameObject>();
     private readonly List<GameObject> wallBlocks = new List<GameObject>();
 
-    private bool dirty;
-
+    public MapSession Session { get { return session; } }
     public MapFileData Map { get { return map; } }
     public MapMetaData Meta { get { return meta; } }
     public string MapName { get { return mapName; } }
@@ -71,20 +73,26 @@ public class UseMap : MonoBehaviour
         EnsureRefs();
 
         mapName = name;
-        map = MapJson.Load(name);
 
-        if (map == null)
+        MapFileData loadedMap = MapJson.Load(name);
+        if (loadedMap == null)
         {
             Debug.LogError("[UseMap] 地图读取失败，用 10x10 占位: " + name);
-            map = MapFileData.Create(10, 10);
+            loadedMap = MapFileData.Create(10, 10);
         }
 
-        meta = MapMetaJson.LoadOrDefault(name, map.Width, map.Height);
-        if (meta == null)
+        MapMetaData loadedMeta = MapMetaJson.LoadOrDefault(name, loadedMap.Width, loadedMap.Height);
+        if (loadedMeta == null)
         {
-            meta = new MapMetaData();
-            meta.Normalize(map.Width, map.Height);
+            loadedMeta = new MapMetaData();
+            loadedMeta.Normalize(loadedMap.Width, loadedMap.Height);
         }
+
+        if (session != null) session.ObstacleAdded -= OnObstacleAdded;
+
+        session = new MapSession();
+        session.Load(name, loadedMap, loadedMeta);
+        session.ObstacleAdded += OnObstacleAdded;
 
         RebuildGrid();
         BuildWallBlocks();
@@ -197,18 +205,18 @@ public class UseMap : MonoBehaviour
 
     private void PlacePoint(int x, int y)
     {
+        if (session == null) return;
+
         if (mode == UseMode.SetStart)
         {
-            meta.SetPoint(MapPointType.Start, x, y, map.Width, map.Height);
+            session.SetPoint(MapPointType.Start, x, y);
             startMarker = MoveOrSpawn(startMarker, startMarkerPrefab, "StartMarker", x, y);
         }
         else if (mode == UseMode.SetGoal)
         {
-            meta.SetPoint(MapPointType.Goal, x, y, map.Width, map.Height);
+            session.SetPoint(MapPointType.Goal, x, y);
             goalMarker = MoveOrSpawn(goalMarker, goalMarkerPrefab, "GoalMarker", x, y);
         }
-
-        MarkDirty();
     }
 
     // ---------------- 障碍（Nano 上报后调用） ----------------
@@ -216,25 +224,16 @@ public class UseMap : MonoBehaviour
     /// <summary>新增一个障碍点，返回是否真的加上了（重复格会被忽略）。</summary>
     public bool AddObstacle(int x, int y)
     {
-        if (meta == null || map == null) return false;
-        if (!meta.AddObstacle(x, y, map.Width, map.Height)) return false;
-
-        GameObject marker = SpawnMarker(obstacleMarkerPrefab, "ObstacleMarker", x, y);
-        if (marker != null) obstacleMarkers.Add(marker);
-
-        MarkDirty();
-        return true;
+        return session != null && session.AddObstacle(x, y);
     }
 
-    public void ClearObstacles()
+    /// <summary>数据层加了障碍，视图层在这里补一个标记物。</summary>
+    private void OnObstacleAdded(MapPoint point)
     {
-        if (meta == null) return;
+        if (point == null || grid == null) return;
 
-        meta.ClearObstacles();
-        for (int i = 0; i < obstacleMarkers.Count; i++) DestroyMarker(obstacleMarkers[i]);
-        obstacleMarkers.Clear();
-
-        MarkDirty();
+        GameObject marker = SpawnMarker(obstacleMarkerPrefab, "ObstacleMarker", point.X, point.Y);
+        if (marker != null) obstacleMarkers.Add(marker);
     }
 
     // ---------------- 标记物 ----------------
@@ -341,18 +340,15 @@ public class UseMap : MonoBehaviour
 
     // ---------------- 落盘 ----------------
 
-    private void MarkDirty()
+    /// <summary>
+    /// 保存 _M 到磁盘。和 StartRun 一样的形状：按钮直接绑这个方法，其它逻辑也能直接调。
+    /// </summary>
+    public void Save()
     {
-        dirty = true;
-    }
+        if (session == null || !session.IsReady) return;
 
-    public void SaveNow()
-    {
-        if (meta == null || map == null || string.IsNullOrEmpty(mapName)) return;
-
-        if (MapMetaJson.Save(mapName, meta, map.Width, map.Height))
+        if (session.SaveMeta())
         {
-            dirty = false;
             Debug.Log("[UseMap] 已保存: " + MapMetaJson.FileFor(mapName));
         }
     }
@@ -369,7 +365,8 @@ public class UseMap : MonoBehaviour
 
     private void WarnUnsaved()
     {
-        if (!warnOnExitWithUnsavedChanges || !dirty) return;
+        if (!warnOnExitWithUnsavedChanges) return;
+        if (session == null || !session.IsDirty) return;
         Debug.LogWarning("[UseMap] 有未保存的改动（没点 Save），已丢弃；文件仍是上次保存的内容。");
     }
 }

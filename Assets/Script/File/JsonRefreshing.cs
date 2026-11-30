@@ -10,7 +10,7 @@ public class JsonRefreshing : MonoBehaviour
     [SerializeField] private GameObject itemPrefab;
 
     [Header("UI Text")]
-    [SerializeField] private TMP_Text mapCountText; // ĞÂÔö£ºÓÃÓÚÏÔÊ¾ÊıÁ¿µÄÎÄ±¾
+    [SerializeField] private TMP_Text mapCountText; // æ–°å¢ï¼šç”¨äºæ˜¾ç¤ºæ•°é‡çš„æ–‡æœ¬
 
     [Header("Options")]
     [SerializeField] private bool refreshOnStart = true;
@@ -19,7 +19,7 @@ public class JsonRefreshing : MonoBehaviour
 
     private string MapsFolderPath
     {
-        get { return Path.Combine(Application.dataPath, MapsFolderName); }
+        get { return MapPath.Root; }
     }
 
     private void Start()
@@ -50,7 +50,7 @@ public class JsonRefreshing : MonoBehaviour
         string[] files = Directory.GetFiles(MapsFolderPath, "*.json");
         Array.Sort(files, StringComparer.OrdinalIgnoreCase);
 
-        int validMapCount = 0; // ¼ÇÂ¼³É¹¦½âÎöµÄµØÍ¼ÊıÁ¿
+        int validMapCount = 0; // è®°å½•æˆåŠŸè§£æçš„åœ°å›¾æ•°é‡
 
         foreach (string file in files)
         {
@@ -93,7 +93,7 @@ public class JsonRefreshing : MonoBehaviour
                 {
                     Debug.LogWarning("[JsonRefreshing] Item prefab is missing MapItemView.");
                 }
-                //³õÊ¼»¯½øÈë³¡¾°µÄ½Å±¾
+                //åˆå§‹åŒ–è¿›å…¥åœºæ™¯çš„è„šæœ¬
                 MapItemTransition transition = item.GetComponent<MapItemTransition>();
                 if (transition != null)
                 {
@@ -107,7 +107,7 @@ public class JsonRefreshing : MonoBehaviour
             }
         }
 
-        // Ë¢ĞÂÍê³Éºó¸üĞÂÎÄ±¾
+        // åˆ·æ–°å®Œæˆåæ›´æ–°æ–‡æœ¬
         UpdateMapCountText(validMapCount);
     }
 

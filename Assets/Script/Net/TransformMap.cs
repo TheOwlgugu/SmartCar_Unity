@@ -1,8 +1,5 @@
-using System.Text;
-
 /// <summary>
-/// 本地可读地图（Cell 对象数组）→ 传输用紧凑掩码（int[]）。
-/// 纯函数：不碰文件、不碰 Unity API，只做数据转换，方便单独验证。
+/// 地图模型 → 传输用位掩码（纯数据转换，不负责组帧；组帧见 Frames）。
 /// 位定义：N=1, E=2, S=4, W=8, R=16。
 /// </summary>
 public static class TransformMap
@@ -35,24 +32,5 @@ public static class TransformMap
             mask[i] = EncodeCell(data.Cells[i]);
         }
         return mask;
-    }
-
-    /// <summary>网络层发送前调用：得到 {"Width":..,"Height":..,"Cells":[..]} 的紧凑串（版本号在 _M 里，不在这里）。</summary>
-    public static string EncodePayload(MapFileData data)
-    {
-        if (data == null) return null;
-
-        int[] mask = EncodeCells(data);
-        StringBuilder sb = new StringBuilder(64 + mask.Length * 3);
-        sb.Append("{\"Width\":").Append(data.Width.ToString())
-          .Append(",\"Height\":").Append(data.Height.ToString())
-          .Append(",\"Cells\":[");
-        for (int i = 0; i < mask.Length; i++)
-        {
-            if (i > 0) sb.Append(',');
-            sb.Append(mask[i].ToString());
-        }
-        sb.Append("]}");
-        return sb.ToString();
     }
 }

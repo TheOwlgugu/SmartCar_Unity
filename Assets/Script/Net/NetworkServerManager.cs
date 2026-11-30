@@ -1,22 +1,83 @@
-﻿using UnityEngine;
-using Fleck;
 using System;
-using System.Collections.Generic;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
+using UnityEngine;
+using Fleck;
 
+/// <summary>服务端记录的一台小车。</summary>
+public class CarConnection
+{
+    public string Id;
+    public string Address;
+    public IWebSocketConnection Socket;
+    public float ConnectedAt;
+    public float LastSeen;
+    public int ObstacleReports;
+
+    public bool Online { get { return Socket != null && Socket.IsAvailable; } }
+}
+
+/// <summary>给 UI 用的只读快照。</summary>
+public struct CarInfo
+{
+    public string Id;
+    public string Address;
+    public float ConnectedSeconds;
+    public float IdleSeconds;
+    public int ObstacleReports;
+    public bool Online;
+}
+
+/// <summary>
+/// WebSocket 服务器（Fleck，端口 8082）。
+/// Fleck 的回调跑在后台线程，所以一律先塞进队列，统一在 Update 里处理——
+/// 这样车辆登记表只在主线程被读写，不用加锁，UI 也能安全访问。
+/// </summary>
 public class NetworkServerManager : MonoBehaviour
 {
     [Header("服务器端口")]
-    [SerializeField] private int port = 8082; // 和你的Nano端保持一致
+    [SerializeField] private int port = 8082;
 
     private WebSocketServer server;
-    private List<IWebSocketConnection> allSockets = new List<IWebSocketConnection>();
+    private readonly List<CarConnection> cars = new List<CarConnection>();
+    private readonly ConcurrentQueue<ServerEvent> events = new ConcurrentQueue<ServerEvent>();
 
-    // 因为 Fleck 的回调在非主线程执行，不能直接操作 Unity 的 UI 或对象
-    // 我们用这个线程安全的队列，把收到的消息暂存下来，交由主线程处理
-    private ConcurrentQueue<string> messageQueue = new ConcurrentQueue<string>();
+    private enum EventKind { Open, Close, Message }
 
-    //核心魔法：游戏启动后自动创建自己并挂载，且切场景不销毁
+    private struct ServerEvent
+    {
+        public EventKind Kind;
+        public IWebSocketConnection Socket;
+        public string Text;
+    }
+
+    private static NetworkServerManager instance;
+
+    public static NetworkServerManager Instance { get { return instance; } }
+    public static int CarCount { get { return instance != null ? instance.cars.Count : 0; } }
+
+    /// <summary>只统计 socket 仍然可用的车。离线僵尸连接不算，用它来判断"能不能发"。</summary>
+    public static int OnlineCarCount
+    {
+        get
+        {
+            if (instance == null) return 0;
+
+            int online = 0;
+            for (int i = 0; i < instance.cars.Count; i++)
+            {
+                if (instance.cars[i].Online) online++;
+            }
+            return online;
+        }
+    }
+
+    /// <summary>车辆上下线时触发（主线程）。</summary>
+    public static event Action CarsChanged;
+
+    /// <summary>收到任意一帧原始消息（主线程）：carId, 原始文本。DataCenter 用这个。</summary>
+    public static event Action<string, string> MessageReceived;
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void AutoCreate()
     {
@@ -25,91 +86,273 @@ public class NetworkServerManager : MonoBehaviour
         DontDestroyOnLoad(go);
     }
 
-    void Start()
+    private void Awake()
     {
-        // 初始化 Fleck 服务器
-        server = new WebSocketServer($"ws://0.0.0.0:{port}");
+        if (instance != null && instance != this)
+        {
+            Destroy(gameObject);
+            return;
+        }
+        instance = this;
+    }
 
-        // 开启 RestartAfterListenError，防止端口被占用或异常断开后无法重启
+    private void Start()
+    {
+        server = new WebSocketServer("ws://0.0.0.0:" + port);
         server.RestartAfterListenError = true;
 
         server.Start(socket =>
         {
-            socket.OnOpen = () =>
-            {
-                Debug.Log($"[网络服务器] 客户端已连接！IP: {socket.ConnectionInfo.ClientIpAddress}");
-                lock (allSockets)
-                {
-                    allSockets.Add(socket);
-                }
-            };
-
-            socket.OnClose = () =>
-            {
-                Debug.Log("[网络服务器] 客户端已断开！");
-                lock (allSockets)
-                {
-                    allSockets.Remove(socket);
-                }
-            };
-
-            socket.OnMessage = message =>
-            {
-                // Fleck 运行在后台线程，收到消息先塞进队列
-                messageQueue.Enqueue(message);
-            };
+            socket.OnOpen = () => events.Enqueue(new ServerEvent { Kind = EventKind.Open, Socket = socket });
+            socket.OnClose = () => events.Enqueue(new ServerEvent { Kind = EventKind.Close, Socket = socket });
+            socket.OnMessage = message => events.Enqueue(new ServerEvent { Kind = EventKind.Message, Socket = socket, Text = message });
+            socket.OnError = error => Debug.LogWarning("[网络服务器] 连接异常: " + error.Message);
         });
 
-        Debug.Log($"[网络服务器] 启动成功，正在监听端口: {port}");
+        Debug.Log("[网络服务器] 监听 ws://0.0.0.0:" + port);
     }
 
-    void Update()
+    private void Update()
     {
-        // 在主线程（Update）中处理收到的消息，这样你就可以安全地调用 Unity API 了
-        while (messageQueue.TryDequeue(out string message))
+        ServerEvent evt;
+        while (events.TryDequeue(out evt))
         {
-            Debug.Log($"[网络服务器] 收到 Nano 消息: {message}");
-
-            // 此处可以接入你的业务逻辑，例如解析坐标、触发地图更新等
-            // 测试回复：
-            if (message.Contains("ping"))
+            switch (evt.Kind)
             {
-                SendToAll("{\"command\":\"pong\", \"msg\":\"Unity已收到\"}");
+                case EventKind.Open: HandleOpen(evt.Socket); break;
+                case EventKind.Close: HandleClose(evt.Socket); break;
+                case EventKind.Message: HandleMessage(evt.Socket, evt.Text); break;
             }
         }
     }
 
-    /// <summary>
-    /// 给所有已连接的 Nano 广播消息（比如下发地图坐标）
-    /// </summary>
-    public static void SendToAll(string jsonMessage)
+    // ---------------- 连接维护 ----------------
+
+    private void HandleOpen(IWebSocketConnection socket)
     {
-        // 为了安全获取所有 sockets，需要加锁
-        var socketsCopy = new List<IWebSocketConnection>();
+        string ip = socket.ConnectionInfo.ClientIpAddress;
+        string address = ip + ":" + socket.ConnectionInfo.ClientPort;
 
-        // 这里为了简单，直接找场景里的实例。如果有多个实例可以改为单例模式。
-        var instance = FindObjectOfType<NetworkServerManager>();
-        if (instance != null && instance.allSockets != null)
+        CarConnection car = new CarConnection
         {
-            lock (instance.allSockets)
-            {
-                socketsCopy.AddRange(instance.allSockets);
-            }
-        }
+            Id = MakeUniqueId("car-" + ip),
+            Address = address,
+            Socket = socket,
+            ConnectedAt = Time.unscaledTime,
+            LastSeen = Time.unscaledTime
+        };
 
-        foreach (var socket in socketsCopy)
-        {
-            if (socket.IsAvailable)
-            {
-                socket.Send(jsonMessage);
-            }
-        }
-        Debug.Log($"[网络服务器] 已广播消息: {jsonMessage}");
+        cars.Add(car);
+        Debug.Log("[网络服务器] 小车已连接: " + car.Id + " (" + address + ")");
+        NotifyCarsChanged();
     }
 
-    void OnDestroy()
+    private void HandleClose(IWebSocketConnection socket)
     {
-        server?.Dispose();
-        Debug.Log("[网络服务器] 已关闭。");
+        CarConnection car = FindBySocket(socket);
+        if (car == null) return;
+
+        cars.Remove(car);
+        Debug.Log("[网络服务器] 小车已断开: " + car.Id + " (" + car.Address + ")");
+        NotifyCarsChanged();
     }
+
+    private void HandleMessage(IWebSocketConnection socket, string text)
+    {
+        CarConnection car = FindBySocket(socket);
+        if (car == null) return;
+
+        car.LastSeen = Time.unscaledTime;
+
+        // 转发原始消息（DataCenter 用它处理 req / push 这类版本协商）
+        if (MessageReceived != null) MessageReceived(car.Id, text);
+
+        if (string.IsNullOrEmpty(text) || text[0] != '{')
+        {
+            Debug.Log("[网络服务器] " + car.Id + " 发来非 JSON 帧: " + text);
+            return;
+        }
+
+        IncomingMessage message;
+        try
+        {
+            message = JsonUtility.FromJson<IncomingMessage>(text);
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning("[网络服务器] 解析失败: " + e.Message + " | " + text);
+            return;
+        }
+
+        if (message == null || string.IsNullOrEmpty(message.cmd)) return;
+
+        switch (message.cmd)
+        {
+            case NetProtocol.CmdHello:
+                Rename(car, message.carId);
+                break;
+
+            // req / push 由 DataCenter 通过 MessageReceived 事件处理，这里不重复路由，也不打日志
+            case NetProtocol.CmdReq:
+            case NetProtocol.CmdPush:
+                break;
+
+            default:
+                Debug.Log("[网络服务器] " + car.Id + " 未知 cmd: " + message.cmd);
+                break;
+        }
+    }
+
+    private void Rename(CarConnection car, string requested)
+    {
+        if (string.IsNullOrEmpty(requested)) return;
+        if (car.Id == requested) return;
+
+        string unique = MakeUniqueId(requested, car);
+        if (unique == car.Id) return;
+
+        Debug.Log("[网络服务器] 车辆改名: " + car.Id + " -> " + unique);
+        car.Id = unique;
+        NotifyCarsChanged();
+    }
+
+    private string MakeUniqueId(string wanted, CarConnection self = null)
+    {
+        string candidate = wanted;
+        int suffix = 2;
+
+        while (true)
+        {
+            bool taken = false;
+            for (int i = 0; i < cars.Count; i++)
+            {
+                CarConnection other = cars[i];
+                if (other == self) continue;
+                if (other.Id == candidate) { taken = true; break; }
+            }
+
+            if (!taken) return candidate;
+            candidate = wanted + "-" + suffix;
+            suffix++;
+        }
+    }
+
+    private CarConnection FindBySocket(IWebSocketConnection socket)
+    {
+        for (int i = 0; i < cars.Count; i++)
+        {
+            if (cars[i].Socket == socket) return cars[i];
+        }
+        return null;
+    }
+
+    public static CarConnection Find(string carId)
+    {
+        if (instance == null || string.IsNullOrEmpty(carId)) return null;
+        for (int i = 0; i < instance.cars.Count; i++)
+        {
+            if (instance.cars[i].Id == carId) return instance.cars[i];
+        }
+        return null;
+    }
+
+    private void NotifyCarsChanged()
+    {
+        if (CarsChanged != null) CarsChanged();
+    }
+
+    // ---------------- 发送 ----------------
+
+    /// <summary>广播一帧，返回成功发出去的车辆数。</summary>
+    public static int SendToAll(string frame)
+    {
+        return SendToAll(frame, null);
+    }
+
+    public static int SendToAll(string frame, string excludeCarId)
+    {
+        if (instance == null || string.IsNullOrEmpty(frame)) return 0;
+
+        int sent = 0;
+        for (int i = instance.cars.Count - 1; i >= 0; i--)
+        {
+            CarConnection car = instance.cars[i];
+            if (excludeCarId != null && car.Id == excludeCarId) continue;
+            if (!car.Online) continue;
+
+            try
+            {
+                car.Socket.Send(frame);
+                sent++;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[网络服务器] 发送给 " + car.Id + " 失败: " + e.Message);
+            }
+        }
+        return sent;
+    }
+
+    public static bool SendTo(string carId, string frame)
+    {
+        CarConnection car = Find(carId);
+        if (car == null || !car.Online || string.IsNullOrEmpty(frame)) return false;
+
+        try
+        {
+            car.Socket.Send(frame);
+            return true;
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning("[网络服务器] 发送给 " + carId + " 失败: " + e.Message);
+            return false;
+        }
+    }
+
+    /// <summary>给 UI 用的快照（主线程调用）。</summary>
+    public static List<CarInfo> Snapshot()
+    {
+        List<CarInfo> result = new List<CarInfo>();
+        if (instance == null) return result;
+
+        float now = Time.unscaledTime;
+        for (int i = 0; i < instance.cars.Count; i++)
+        {
+            CarConnection car = instance.cars[i];
+            result.Add(new CarInfo
+            {
+                Id = car.Id,
+                Address = car.Address,
+                ConnectedSeconds = now - car.ConnectedAt,
+                IdleSeconds = now - car.LastSeen,
+                ObstacleReports = car.ObstacleReports,
+                Online = car.Online
+            });
+        }
+        return result;
+    }
+
+    private void OnDestroy()
+    {
+        if (instance == this) instance = null;
+        if (server != null)
+        {
+            server.Dispose();
+            server = null;
+        }
+        Debug.Log("[网络服务器] 已关闭");
+    }
+}
+
+/// <summary>服务端收到的小车消息（JsonUtility 会忽略多余字段）。</summary>
+[Serializable]
+public class IncomingMessage
+{
+    public string cmd;
+    public string carId;
+    public int x;
+    public int y;
+    public int n;
+    public MapPoint[] Points;
 }

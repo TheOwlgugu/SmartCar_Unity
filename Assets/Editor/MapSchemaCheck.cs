@@ -12,7 +12,7 @@ using UnityEngine;
 public static class MapSchemaCheck
 {
     private static readonly int[] GoldenCells = { 19, 27, 25, 23, 31, 29, 22, 30, 28 };
-    private const string GoldenPayload = "{\"Width\":3,\"Height\":3,\"Cells\":[19,27,25,23,31,29,22,30,28]}";
+    private const string GoldenPayload = "{\"cmd\":\"map\",\"Width\":3,\"Height\":3,\"Cells\":[19,27,25,23,31,29,22,30,28]}";
 
     private static StringBuilder report;
     private static int failures;
@@ -32,6 +32,7 @@ public static class MapSchemaCheck
             CheckSetRoad();
             CheckResize();
             CheckLibraryFiles();
+            CheckFrames();
         }
         catch (Exception e)
         {
@@ -54,6 +55,54 @@ public static class MapSchemaCheck
 
         Debug.Log(report.ToString());
         if (failures > 0) Debug.LogError("[MapSchemaCheck] " + failures + " failure(s)");
+    }
+
+    /// <summary>发给小车的两种帧：检查结构，并把它们写到文件里供 Python 侧验证（Nano 用 json 解析）。</summary>
+    private static void CheckFrames()
+    {
+        MapFileData map = MapFileData.Create(3, 3);
+
+        MapMetaData meta = new MapMetaData();
+        meta.Normalize(3, 3);
+        meta.SetPoint(MapPointType.Start, 0, 0, 3, 3);
+        meta.SetPoint(MapPointType.Goal, 2, 2, 3, 3);
+        meta.AddObstacle(1, 1, 3, 3);
+
+        string mapFrame = Frames.Map(map);
+        string metaFrame = Frames.Meta(meta);
+
+        Check("map 帧前缀", mapFrame != null && mapFrame.StartsWith("{\"cmd\":\"map\""), Short(mapFrame));
+        Check("meta 帧前缀", metaFrame != null && metaFrame.StartsWith("{\"cmd\":\"meta\""), Short(metaFrame));
+        Check("map 帧含 Cells 数组", mapFrame != null && mapFrame.Contains("\"Cells\":["), "");
+        Check("meta 帧含三点", metaFrame != null && metaFrame.Contains("\"type\":0") && metaFrame.Contains("\"type\":1") && metaFrame.Contains("\"type\":2"), "");
+
+        // 未设置起点/终点时的帧（占位坐标必须原样出现在帧里）
+        MapMetaData unset = new MapMetaData();
+        unset.Normalize(3, 3);
+        string unsetFrame = Frames.Meta(unset);
+        Check("未设置时帧里是占位坐标",
+            unsetFrame != null && unsetFrame.Contains("{\"X\":-1,\"Y\":-1,\"type\":0}")
+            && unsetFrame.Contains("{\"X\":3,\"Y\":3,\"type\":1}"), Short(unsetFrame));
+
+        try
+        {
+            File.WriteAllText(FramesPath, mapFrame + "\n" + metaFrame + "\n" + unsetFrame + "\n", new UTF8Encoding(false));
+        }
+        catch (Exception e)
+        {
+            Check("写出帧文件", false, e.Message);
+        }
+    }
+
+    private static string Short(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return "null";
+        return text.Length <= 90 ? text : text.Substring(0, 90) + "...";
+    }
+
+    private static string FramesPath
+    {
+        get { return Path.GetFullPath(Path.Combine(Application.dataPath, "..", "MapSchemaCheck.frames.jsonl")); }
     }
 
     private static string ResultPath
@@ -92,8 +141,8 @@ public static class MapSchemaCheck
         }
         Check("EncodeCells == 黄金值", same, "got [" + got + "]");
 
-        string payload = TransformMap.EncodePayload(data);
-        Check("EncodePayload 逐字节一致", payload == GoldenPayload, payload);
+        string payload = Frames.Map(data);
+        Check("Frames.Map 逐字节一致", payload == GoldenPayload, payload);
     }
 
     private static void CheckRoundTrip()

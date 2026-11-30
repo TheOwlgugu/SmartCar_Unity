@@ -2,12 +2,20 @@
 [PASS] Create(3,3) 尺寸  (3x3)
 [PASS] Create 默认全道路  (9 roads, 1 components)
 [PASS] EncodeCells == 黄金值  (got [19,27,25,23,31,29,22,30,28])
-[PASS] EncodePayload 逐字节一致  ({"Version":1,"Width":3,"Height":3,"Cells":[19,27,25,23,31,29,22,30,28]})
+[PASS] Frames.Map 逐字节一致  ({"cmd":"map","Width":3,"Height":3,"Cells":[19,27,25,23,31,29,22,30,28]})
 [PASS] 每格一行（9 行）  (got 9)
 [PASS] Write→Read 无损
 [PASS] 旧格式能解析  (ok)
 [PASS] 旧格式补齐为全道路  (4 cells, 4 roads)
-[PASS] 旧格式 Version 归 1  (got 1)
+[PASS] _M 未设置起点 → (-1,-1)
+[PASS] _M 未设置终点 → (W,H)
+[PASS] _M 起点排第 0、终点排第 1
+[PASS] _M 改起点后仍在第 0 位且已生效
+[PASS] _M 同格障碍去重  (got 1)
+[PASS] _M 障碍排在最后
+[PASS] _M 越界障碍被拒绝
+[PASS] _M Write→Read  (ok)
+[PASS] _M 清空障碍  (got 0)
 [PASS] 中心格 R=false
 [PASS] 邻格方向位同步清空  (E=False W=False N=False S=False)
 [PASS] 中心格方向位全清
@@ -19,9 +27,10 @@
 [PASS] 新边界外向位为 0
 [PASS] 缩回 3x3 尺寸  (3x3)
 [PASS] 缩回后西南角仍是墙
-[PASS] 读取 a  (30x20, 459 roads)
-[PASS] 读取 b  (34x23, 653 roads)
-[PASS] 读取 c  (45x34, 1341 roads)
-[PASS] 读取 d  (55x200, 11000 roads)
-[PASS] 读取 demo  (3x3, 8 roads)
+[PASS] 读取 b  (12x12, 138 roads)
+[PASS] map 帧前缀  ({"cmd":"map","Width":3,"Height":3,"Cells":[19,27,25,23,31,29,22,30,28]})
+[PASS] meta 帧前缀  ({"cmd":"meta","Version":"1.0","Points":[{"X":0,"Y":0,"type":0},{"X":2,"Y":2,"type":1},{"X"...)
+[PASS] map 帧含 Cells 数组
+[PASS] meta 帧含三点
+[PASS] 未设置时帧里是占位坐标  ({"cmd":"meta","Version":"1.0","Points":[{"X":-1,"Y":-1,"type":0},{"X":3,"Y":3,"type":1}]})
 RESULT: ALL PASS

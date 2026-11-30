@@ -14,7 +14,7 @@ public static class MapJson
 
     public static string MapsDir
     {
-        get { return Path.Combine(Application.dataPath, "MAPS"); }
+        get { return MapPath.Root; }
     }
 
     public static string FileFor(string mapName)
@@ -24,8 +24,8 @@ public static class MapJson
 
     private static string TempDir
     {
-        // 写临时文件放在工程的 Temp/ 下：同盘、原子替换、又不会被当成资源导入
-        get { return Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Temp")); }
+        // 写临时文件放到 temporaryCachePath：任何平台都可写，且不会被当成资源导入
+        get { return MapPath.TempDir; }
     }
 
     public static MapFileData Load(string mapName)
@@ -84,8 +84,7 @@ public static class MapJson
             Directory.CreateDirectory(TempDir);
             File.WriteAllText(tmp, Write(data), Utf8NoBom);
 
-            if (File.Exists(path)) File.Delete(path);
-            File.Move(tmp, path);
+            MapPath.MoveReplace(tmp, path);
             return true;
         }
         catch (Exception e)

@@ -59,8 +59,8 @@ public class MapItemView : MonoBehaviour
         // _M 可能不存在（旧地图），删不掉也不算错
         UnityEditor.AssetDatabase.DeleteAsset(metaAssetPath);
 #else
-        string path = Path.Combine(Application.dataPath, MapsFolderName, mapName + ".json");
-        string metaPath = Path.Combine(Application.dataPath, MapsFolderName, "META", mapName + "_M.json");
+        string path = Path.Combine(MapPath.Root, mapName + ".json");
+        string metaPath = Path.Combine(MapPath.MetaRoot, mapName + "_M.json");
 
         try
         {

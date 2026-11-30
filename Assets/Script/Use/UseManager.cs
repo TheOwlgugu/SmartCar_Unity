@@ -10,12 +10,17 @@ public class UseManager : MonoBehaviour
 {
     [Header("引用")]
     [SerializeField] private UseMap useMap;
+    [SerializeField] private ActiveMode activeMode;
 
     [Header("按钮")]
     [SerializeField] private Button quitButton;
     [SerializeField] private Button saveButton;
     [SerializeField] private Button startButton;
     [SerializeField] private Button goalButton;
+
+    [Header("ACTIVE 进出")]
+    [SerializeField] private Button activeEnterButton;
+    [SerializeField] private Button activeExitButton;
 
     [Header("模式按钮配色")]
     [Tooltip("留空会自动取按钮自身的 targetGraphic")]
@@ -31,16 +36,42 @@ public class UseManager : MonoBehaviour
     private void Awake()
     {
         if (useMap == null) useMap = FindObjectOfType<UseMap>();
+        if (activeMode == null) activeMode = FindObjectOfType<ActiveMode>();
         if (startButtonGraphic == null && startButton != null) startButtonGraphic = startButton.targetGraphic;
         if (goalButtonGraphic == null && goalButton != null) goalButtonGraphic = goalButton.targetGraphic;
 
         if (quitButton != null) quitButton.onClick.AddListener(QuitToMenu);
-        if (saveButton != null) saveButton.onClick.AddListener(SaveNow);
+        if (saveButton != null)
+        {
+            if (useMap != null) saveButton.onClick.AddListener(useMap.Save);
+            else Debug.LogWarning("[UseManager] 场景里没有 UseMap，Save 按钮未绑定");
+        }
         if (startButton != null) startButton.onClick.AddListener(ToggleStartMode);
         if (goalButton != null) goalButton.onClick.AddListener(ToggleGoalMode);
+        if (activeEnterButton != null) activeEnterButton.onClick.AddListener(EnterActive);
+        if (activeExitButton != null) activeExitButton.onClick.AddListener(ExitActive);
 
         CurrentMode = UseMode.None;
         RefreshModeVisual();
+    }
+
+    // ---------------- ACTIVE 子模式 ----------------
+
+    public void EnterActive()
+    {
+        if (activeMode == null)
+        {
+            Debug.LogWarning("[UseManager] 场景里没有 ActiveMode");
+            return;
+        }
+
+        SetMode(UseMode.None);   // 进入 ACTIVE 前先退出标点模式，避免误点穿到地图
+        activeMode.Enter();
+    }
+
+    public void ExitActive()
+    {
+        if (activeMode != null) activeMode.Exit();
     }
 
     public void ToggleStartMode() { ToggleMode(UseMode.SetStart); }
@@ -65,19 +96,10 @@ public class UseManager : MonoBehaviour
         if (goalButtonGraphic != null) goalButtonGraphic.color = CurrentMode == UseMode.SetGoal ? activeColor : idleColor;
     }
 
-    public void SaveNow()
-    {
-        if (useMap != null) useMap.SaveNow();
-    }
-
-    public void ClearObstacles()
-    {
-        if (useMap != null) useMap.ClearObstacles();
-    }
-
     private void QuitToMenu()
     {
-        if (useMap != null) useMap.SaveNow();
+        // 按约定：不自动保存，未保存的改动由 UseMap 在退出时警告
+        if (activeMode != null && activeMode.IsActive) activeMode.Exit();
         SceneManager.LoadScene(MenuSceneName);
     }
 }
